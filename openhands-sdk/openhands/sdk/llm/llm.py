@@ -48,6 +48,7 @@ from litellm import (
 )
 from litellm.exceptions import (
     APIConnectionError,
+    BadRequestError,
     InternalServerError,
     RateLimitError,
     ServiceUnavailableError,
@@ -112,6 +113,7 @@ LLM_RETRY_EXCEPTIONS: Final[tuple[type[Exception], ...]] = (
     LiteLLMTimeout,
     InternalServerError,
     LLMNoResponseError,
+    BadRequestError,
 )
 
 # Minimum context window size required for OpenHands to function properly.
