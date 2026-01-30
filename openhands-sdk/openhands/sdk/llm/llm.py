@@ -43,6 +43,7 @@ from litellm import (
 )
 from litellm.exceptions import (
     APIConnectionError,
+    BadRequestError,
     InternalServerError,
     RateLimitError,
     ServiceUnavailableError,
@@ -93,6 +94,7 @@ LLM_RETRY_EXCEPTIONS: tuple[type[Exception], ...] = (
     LiteLLMTimeout,
     InternalServerError,
     LLMNoResponseError,
+    BadRequestError,
 )
 
 
