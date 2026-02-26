@@ -113,6 +113,10 @@ class DockerWorkspace(RemoteWorkspace):
         default=False,
         description="Whether to enable GPU support with --gpus all.",
     )
+    user: str | None = Field(
+        default=None,
+        description="User (UID:GID) to run the container as, e.g. '1000:1000'.",
+    )
     cleanup_image: bool = Field(
         default=False,
         description="Whether to delete the Docker image when cleaning up workspace.",
@@ -234,6 +238,10 @@ class DockerWorkspace(RemoteWorkspace):
         # Connect container to the specified Docker network
         if self.network:
             flags += ["--network", self.network]
+
+        # Run as specific user
+        if self.user:
+            flags += ["--user", self.user]
 
         # Run container
         run_cmd = [
