@@ -101,6 +101,15 @@ class StartConversationRequest(BaseModel):
         default_factory=dict,
         description="Secrets available in the conversation",
     )
+    agent_file: str | None = Field(
+        default=None,
+        description=(
+            "Path to a Python file (inside the container) that defines a "
+            "``build_agent(base_dir, llm)`` function. When set, the server "
+            "loads this file, calls ``build_agent()``, and uses the returned "
+            "Agent — replacing the ``agent`` field except for the LLM config."
+        ),
+    )
     tool_module_qualnames: dict[str, str] = Field(
         default_factory=dict,
         description=(

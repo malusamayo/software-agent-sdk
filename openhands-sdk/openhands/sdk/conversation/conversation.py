@@ -102,6 +102,7 @@ class Conversation:
         ) = DefaultConversationVisualizer,
         secrets: dict[str, SecretValue] | dict[str, str] | None = None,
         delete_on_close: bool = True,
+        agent_file: str | None = None,
     ) -> "RemoteConversation": ...
 
     def __new__(
@@ -125,6 +126,7 @@ class Conversation:
         ) = DefaultConversationVisualizer,
         secrets: dict[str, SecretValue] | dict[str, str] | None = None,
         delete_on_close: bool = True,
+        agent_file: str | None = None,
     ) -> BaseConversation:
         from openhands.sdk.conversation.impl.local_conversation import LocalConversation
         from openhands.sdk.conversation.impl.remote_conversation import (
@@ -151,6 +153,7 @@ class Conversation:
                 workspace=workspace,
                 secrets=secrets,
                 delete_on_close=delete_on_close,
+                agent_file=agent_file,
             )
 
         return LocalConversation(

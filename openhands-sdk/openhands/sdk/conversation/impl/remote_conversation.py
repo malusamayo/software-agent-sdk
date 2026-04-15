@@ -584,6 +584,7 @@ class RemoteConversation(BaseConversation):
         ) = DefaultConversationVisualizer,
         secrets: Mapping[str, SecretValue] | None = None,
         delete_on_close: bool = False,
+        agent_file: str | None = None,
         **_: object,
     ) -> None:
         """Remote conversation proxy that talks to an agent server.
@@ -591,6 +592,10 @@ class RemoteConversation(BaseConversation):
         Args:
             agent: Agent configuration (will be sent to the server)
             workspace: The working directory for agent operations and tool execution.
+            agent_file: Optional path (inside the container) to a Python file
+                that defines ``build_agent(base_dir, llm) -> Agent``.  When set,
+                the server loads this file and uses the returned Agent instead
+                of the serialized ``agent`` (except for the LLM config).
             plugins: Optional list of plugins to load on the server. Each plugin
                     is a PluginSource specifying source, ref, and repo_path.
             conversation_id: Optional existing conversation id to attach to
@@ -667,6 +672,8 @@ class RemoteConversation(BaseConversation):
                 "plugins": [p.model_dump() for p in plugins] if plugins else None,
                 # Include hook_config for server-side hooks
                 "hook_config": hook_config.model_dump() if hook_config else None,
+                # Include agent_file for server-side agent building
+                "agent_file": agent_file,
             }
             if stuck_detection_thresholds is not None:
                 # Convert to StuckDetectionThresholds if dict, then serialize

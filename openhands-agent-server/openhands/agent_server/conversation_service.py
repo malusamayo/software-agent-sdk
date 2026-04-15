@@ -254,6 +254,23 @@ class ConversationService:
             )
             return conversation_info, False
 
+        # Load agent from file if provided — this runs build_agent() server-side
+        # and registers any custom tools as a side effect of loading the module.
+        if request.agent_file:
+            import importlib.util
+            from pathlib import Path
+
+            spec = importlib.util.spec_from_file_location(
+                "_agent_module", request.agent_file
+            )
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+
+            logger.info(
+                f"Built agent from {request.agent_file} for "
+                f"conversation {conversation_id}"
+            )
+
         # Dynamically register tools from client's registry
         if request.tool_module_qualnames:
             import importlib
