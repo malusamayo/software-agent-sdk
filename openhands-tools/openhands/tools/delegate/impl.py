@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 _SUBAGENTS_DIR: Final[str] = "subagents"
+_TRACE_DELEGATE_EXECUTOR_ATTR: Final[str] = "_trace_delegate_executor"
 
 # Called when a sub-agent hits WAITING_FOR_CONFIRMATION.
 # Receives (agent_id, pending_actions) and returns True to approve, False to reject.
@@ -69,6 +70,11 @@ class DelegateExecutor(ToolExecutor):
         """Execute a spawn or delegate action."""
         if self._parent_conversation is None:
             self._parent_conversation = conversation
+
+        # Cache the live executor on the parent conversation so trace
+        # serialization can still reach sub-agent state even if the agent's
+        # tool definitions are later replaced or reinitialized.
+        setattr(conversation, _TRACE_DELEGATE_EXECUTOR_ATTR, self)
 
         # Route to appropriate handler based on command
         if action.command == "spawn":
@@ -370,9 +376,16 @@ class DelegateExecutor(ToolExecutor):
                 )
                 output_text += f"\n\nResults:\n{results_text}"
 
+            subagent_conversation_ids = {
+                agent_id: str(self._sub_agents[agent_id].id)
+                for agent_id in action.tasks
+                if agent_id in self._sub_agents
+            }
+
             return DelegateObservation.from_text(
                 text=output_text,
                 command=action.command,
+                subagent_conversation_ids=subagent_conversation_ids,
             )
 
         except Exception as e:

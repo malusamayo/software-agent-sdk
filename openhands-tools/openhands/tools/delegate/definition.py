@@ -58,6 +58,14 @@ class DelegateObservation(Observation):
     """Observation from delegation operations."""
 
     command: CommandLiteral = Field(description="The command that was executed")
+    subagent_conversation_ids: dict[str, str] | None = Field(
+        default=None,
+        description=(
+            "Mapping from agent_id to conversation_id (UUID hex string) for each "
+            "sub-agent that completed a delegated task. Populated only for 'delegate' "
+            "commands so the client can fetch sub-agent events via the HTTP API."
+        ),
+    )
 
 
 class DelegateTool(ToolDefinition[DelegateAction, DelegateObservation]):
