@@ -23,12 +23,14 @@ from pydantic.json_schema import SkipJsonSchema
 
 from openhands.sdk.llm.fallback_strategy import FallbackStrategy
 from openhands.sdk.llm.utils.model_info import get_litellm_model_info
+from openhands.sdk.settings.metadata import SettingProminence, field_meta
 from openhands.sdk.utils.deprecation import warn_deprecated
 from openhands.sdk.utils.pydantic_secrets import serialize_secret, validate_secret
 
 
 if TYPE_CHECKING:  # type hints only, avoid runtime import cycle
     from openhands.sdk.llm.auth import SupportedVendor
+    from openhands.sdk.llm.auth.openai import OpenAIAuthMethod
     from openhands.sdk.tool.tool import ToolDefinition
 
 from openhands.sdk.llm.auth.openai import transform_for_subscription
@@ -62,6 +64,7 @@ from litellm.types.llms.openai import (
     RefusalDeltaEvent,
     ResponseCompletedEvent,
     ResponsesAPIResponse,
+    ResponsesAPIStreamEvents,
 )
 from litellm.types.utils import (
     Delta,
@@ -162,19 +165,61 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
     # =========================================================================
     # Config fields
     # =========================================================================
-    model: str = Field(default="claude-sonnet-4-20250514", description="Model name.")
-    api_key: str | SecretStr | None = Field(default=None, description="API key.")
-    base_url: str | None = Field(default=None, description="Custom base URL.")
+
+    model: str = Field(
+        default="claude-sonnet-4-20250514",
+        description="Model name.",
+        json_schema_extra=field_meta(SettingProminence.CRITICAL),
+    )
+    api_key: str | SecretStr | None = Field(
+        default=None,
+        description="API key.",
+        json_schema_extra=field_meta(
+            SettingProminence.CRITICAL,
+            label="API Key",
+        ),
+    )
+    base_url: str | None = Field(
+        default=None,
+        description="Custom base URL.",
+        json_schema_extra=field_meta(SettingProminence.MAJOR),
+    )
     api_version: str | None = Field(
-        default=None, description="API version (e.g., Azure)."
+        default=None,
+        description="API version (e.g., Azure).",
     )
 
-    aws_access_key_id: str | SecretStr | None = Field(default=None)
-    aws_secret_access_key: str | SecretStr | None = Field(default=None)
-    aws_region_name: str | None = Field(default=None)
+    aws_access_key_id: str | SecretStr | None = Field(
+        default=None,
+    )
+    aws_secret_access_key: str | SecretStr | None = Field(
+        default=None,
+    )
+    aws_session_token: str | SecretStr | None = Field(
+        default=None,
+    )
+    aws_region_name: str | None = Field(
+        default=None,
+    )
+    aws_profile_name: str | None = Field(
+        default=None,
+    )
+    aws_role_name: str | None = Field(
+        default=None,
+    )
+    aws_session_name: str | None = Field(
+        default=None,
+    )
+    aws_bedrock_runtime_endpoint: str | None = Field(
+        default=None,
+    )
 
-    openrouter_site_url: str = Field(default="https://docs.all-hands.dev/")
-    openrouter_app_name: str = Field(default="OpenHands")
+    openrouter_site_url: str = Field(
+        default="https://docs.all-hands.dev/",
+    )
+    openrouter_app_name: str = Field(
+        default="OpenHands",
+    )
 
     num_retries: int = Field(default=5, ge=0)
     retry_multiplier: float = Field(default=8.0, ge=0)
@@ -255,7 +300,9 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
         ge=0,
         description="The cost per output token. This will available in logs for user.",
     )
-    ollama_base_url: str | None = Field(default=None)
+    ollama_base_url: str | None = Field(
+        default=None,
+    )
 
     stream: bool = Field(
         default=False,
@@ -277,11 +324,16 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
         "processing (useful for cost reduction).",
     )
     disable_stop_word: bool | None = Field(
-        default=False, description="Disable using of stop word."
+        default=False,
+        description="Disable using of stop word.",
     )
-    caching_prompt: bool = Field(default=True, description="Enable caching of prompts.")
+    caching_prompt: bool = Field(
+        default=True,
+        description="Enable caching of prompts.",
+    )
     log_completions: bool = Field(
-        default=False, description="Enable logging of completions."
+        default=False,
+        description="Enable logging of completions.",
     )
     log_completions_folder: str = Field(
         default=os.path.join(ENV_LOG_DIR, "completions"),
@@ -289,7 +341,8 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
         "Required if log_completions is True.",
     )
     custom_tokenizer: str | None = Field(
-        default=None, description="A custom tokenizer to use for token counting."
+        default=None,
+        description="A custom tokenizer to use for token counting.",
     )
     native_tool_calling: bool = Field(
         default=True,
@@ -337,17 +390,15 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
         "supported by Anthropic models.",
     )
     seed: int | None = Field(
-        default=None, description="The seed to use for random number generation."
+        default=None,
+        description="The seed to use for random number generation.",
     )
-    # REMOVE_AT: 1.15.0 - Remove this field and its handling in chat_options.py
     safety_settings: list[dict[str, str]] | None = Field(
         default=None,
+        deprecated=("Deprecated since v1.15.0 and scheduled for removal in v1.20.0."),
         description=(
-            "Deprecated: Safety settings for models that support them "
-            "(like Mistral AI and Gemini). This field is deprecated in 1.10.0 "
-            "and will be removed in 1.15.0. Safety settings are designed for "
-            "consumer-facing content moderation, which is not relevant for "
-            "coding agents."
+            "No-op. Safety settings are no longer applied. "
+            "Deprecated since v1.15.0 and scheduled for removal in v1.20.0."
         ),
     )
     usage_id: str = Field(
@@ -402,6 +453,7 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
     _telemetry: Telemetry | None = PrivateAttr(default=None)
     _is_subscription: bool = PrivateAttr(default=False)
     _litellm_provider: str | None = PrivateAttr(default=None)
+    _prompt_cache_key: str | None = PrivateAttr(default=None)
 
     model_config: ClassVar[ConfigDict] = ConfigDict(
         extra="ignore", arbitrary_types_allowed=True
@@ -410,30 +462,26 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
     # =========================================================================
     # Validators
     # =========================================================================
-    @field_validator("api_key", "aws_access_key_id", "aws_secret_access_key")
-    @classmethod
-    def _validate_secrets(cls, v: str | SecretStr | None, info) -> SecretStr | None:
-        return validate_secret(v, info)
-
-    # REMOVE_AT: 1.15.0 - Remove this validator
     @field_validator("safety_settings", mode="before")
     @classmethod
     def _warn_safety_settings_deprecated(
         cls, v: list[dict[str, str]] | None
     ) -> list[dict[str, str]] | None:
-        """Emit deprecation warning when safety_settings is explicitly set."""
         if v is not None:
             warn_deprecated(
                 "LLM.safety_settings",
-                deprecated_in="1.10.0",
-                removed_in="1.15.0",
-                details=(
-                    "Safety settings are designed for consumer-facing content "
-                    "moderation, which is not relevant for coding agents."
-                ),
-                stacklevel=4,
+                deprecated_in="1.15.0",
+                removed_in="1.20.0",
+                details="Safety settings are no longer applied.",
             )
         return v
+
+    @field_validator(
+        "api_key", "aws_access_key_id", "aws_secret_access_key", "aws_session_token"
+    )
+    @classmethod
+    def _validate_secrets(cls, v: str | SecretStr | None, info) -> SecretStr | None:
+        return validate_secret(v, info)
 
     @model_validator(mode="before")
     @classmethod
@@ -474,6 +522,9 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
             os.environ["AWS_SECRET_ACCESS_KEY"] = (
                 self.aws_secret_access_key.get_secret_value()
             )
+        if self.aws_session_token:
+            assert isinstance(self.aws_session_token, SecretStr)
+            os.environ["AWS_SESSION_TOKEN"] = self.aws_session_token.get_secret_value()
         if self.aws_region_name:
             os.environ["AWS_REGION_NAME"] = self.aws_region_name
 
@@ -504,6 +555,30 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
         )
         return self
 
+    def _aws_kwargs(self) -> dict[str, str]:
+        """Build kwargs dict for AWS params to pass to litellm calls."""
+        kw: dict[str, str] = {}
+        if self.aws_access_key_id:
+            assert isinstance(self.aws_access_key_id, SecretStr)
+            kw["aws_access_key_id"] = self.aws_access_key_id.get_secret_value()
+        if self.aws_secret_access_key:
+            assert isinstance(self.aws_secret_access_key, SecretStr)
+            kw["aws_secret_access_key"] = self.aws_secret_access_key.get_secret_value()
+        if self.aws_session_token:
+            assert isinstance(self.aws_session_token, SecretStr)
+            kw["aws_session_token"] = self.aws_session_token.get_secret_value()
+        if self.aws_region_name:
+            kw["aws_region_name"] = self.aws_region_name
+        if self.aws_profile_name:
+            kw["aws_profile_name"] = self.aws_profile_name
+        if self.aws_role_name:
+            kw["aws_role_name"] = self.aws_role_name
+        if self.aws_session_name:
+            kw["aws_session_name"] = self.aws_session_name
+        if self.aws_bedrock_runtime_endpoint:
+            kw["aws_bedrock_runtime_endpoint"] = self.aws_bedrock_runtime_endpoint
+        return kw
+
     def _retry_listener_fn(
         self, attempt_number: int, num_retries: int, _err: BaseException | None
     ) -> None:
@@ -519,7 +594,11 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
     # Serializers
     # =========================================================================
     @field_serializer(
-        "api_key", "aws_access_key_id", "aws_secret_access_key", when_used="always"
+        "api_key",
+        "aws_access_key_id",
+        "aws_secret_access_key",
+        "aws_session_token",
+        when_used="always",
     )
     def _serialize_secrets(self, v: SecretStr | None, info):
         return serialize_secret(v, info)
@@ -583,6 +662,10 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
     def restore_metrics(self, metrics: Metrics) -> None:
         # Only used by ConversationStats to seed metrics
         self._metrics = metrics
+        # Keep telemetry in sync so post-resume LLM calls record into
+        # the restored metrics object, not the stale one from __init__.
+        if self._telemetry is not None:
+            self._telemetry.metrics = metrics
 
     def reset_metrics(self) -> None:
         """Reset metrics and telemetry to fresh instances.
@@ -697,7 +780,10 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
                 f"for model {self.model}"
             )
             formatted_messages, kwargs = self.pre_request_prompt_mock(
-                formatted_messages, cc_tools or [], kwargs
+                formatted_messages,
+                cc_tools or [],
+                kwargs,
+                include_security_params=add_security_risk_prediction,
             )
 
         # 3) normalize provider params
@@ -746,7 +832,10 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
             if use_mock_tools:
                 raw_resp = copy.deepcopy(resp)
                 resp = self.post_response_prompt_mock(
-                    resp, nonfncall_msgs=formatted_messages, tools=cc_tools
+                    resp,
+                    nonfncall_msgs=formatted_messages,
+                    tools=cc_tools,
+                    include_security_params=add_security_risk_prediction,
                 )
             # 6) telemetry
             self._telemetry.on_response(resp, raw_resp=raw_resp)
@@ -899,7 +988,7 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
                         timeout=self.timeout,
                         drop_params=self.drop_params,
                         seed=self.seed,
-                        **final_kwargs,
+                        **{**self._aws_kwargs(), **final_kwargs},
                     )
                     if isinstance(ret, ResponsesAPIResponse):
                         if user_enable_streaming:
@@ -921,7 +1010,21 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
                             )
 
                         stream_callback = on_token if user_enable_streaming else None
+                        # Collect output items from streaming events.
+                        # Some endpoints (e.g., Codex subscription) send output
+                        # items as separate events but the final response.completed
+                        # event has output=[].  We accumulate them here and patch
+                        # the completed response if needed.
+                        collected_output_items: list[Any] = []
                         for event in ret:
+                            if event is None:
+                                continue
+                            # Collect finished output items
+                            evt_type = getattr(event, "type", None)
+                            if evt_type == ResponsesAPIStreamEvents.OUTPUT_ITEM_DONE:
+                                item = getattr(event, "item", None)
+                                if item is not None:
+                                    collected_output_items.append(item)
                             if stream_callback is None:
                                 continue
                             if isinstance(
@@ -955,6 +1058,10 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
                             )
 
                         completed_resp = completed_event.response
+
+                        # Patch empty output with items collected from stream
+                        if not completed_resp.output and collected_output_items:
+                            completed_resp.output = collected_output_items
 
                         self._telemetry.on_response(completed_resp)
                         return completed_resp
@@ -1058,6 +1165,13 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
                 )
                 api_key_value = self._get_litellm_api_key_value()
 
+                # When streaming, request usage in the final chunk so that
+                # detailed token breakdowns (prompt_tokens_details with
+                # cached_tokens, etc.) are not silently discarded by
+                # litellm's streaming handler.
+                if enable_streaming:
+                    kwargs.setdefault("stream_options", {"include_usage": True})
+
                 # Some providers need renames handled in _normalize_call_kwargs.
                 ret = litellm_completion(
                     model=self.model,
@@ -1068,7 +1182,7 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
                     drop_params=self.drop_params,
                     seed=self.seed,
                     messages=messages,
-                    **kwargs,
+                    **{**self._aws_kwargs(), **kwargs},
                 )
                 if enable_streaming and on_token is not None:
                     assert isinstance(ret, CustomStreamWrapper)
@@ -1136,6 +1250,32 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
             elif self._model_info is not None:
                 if isinstance(self._model_info.get("max_output_tokens"), int):
                     self.max_output_tokens = self._model_info.get("max_output_tokens")
+                    # Guard: if max_output_tokens >= the context window,
+                    # requesting that many output tokens would leave zero
+                    # room for input and strict providers (e.g. AWS Bedrock)
+                    # will reject every call. Halve it so input has
+                    # headroom. We check both max_input_tokens and
+                    # max_tokens since either may represent the context
+                    # window depending on the provider.
+                    context_window = self.max_input_tokens or self._model_info.get(
+                        "max_tokens"
+                    )
+                    if (
+                        context_window is not None
+                        and self.max_output_tokens is not None
+                        and self.max_output_tokens >= context_window
+                    ):
+                        capped = self.max_output_tokens // 2
+                        logger.debug(
+                            "Capping max_output_tokens from %s to %s "
+                            "for %s (max_output_tokens >= context "
+                            "window %s)",
+                            self.max_output_tokens,
+                            capped,
+                            self.model,
+                            context_window,
+                        )
+                        self.max_output_tokens = capped
                 elif isinstance(self._model_info.get("max_tokens"), int):
                     # 'max_tokens' is ambiguous: some providers use it for total
                     # context window, not output limit. Cap it to avoid requesting
@@ -1314,6 +1454,14 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
         """
         msgs = copy.deepcopy(messages)
 
+        # Subscription mode (store=false): strip reasoning items from prior
+        # assistant turns. The Codex endpoint doesn't persist items, so
+        # referencing their IDs in follow-up requests causes a 404.
+        if self.is_subscription:
+            for m in msgs:
+                if m.role == "assistant" and m.responses_reasoning_item is not None:
+                    m.responses_reasoning_item = None
+
         # Determine vision based on model detection
         vision_active = self.vision_is_active()
 
@@ -1438,6 +1586,7 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
         model: str,
         force_login: bool = False,
         open_browser: bool = True,
+        auth_method: OpenAIAuthMethod = "browser",
         **llm_kwargs,
     ) -> LLM:
         """Authenticate with a subscription service and return an LLM instance.
@@ -1464,6 +1613,7 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
                 credentials exist.
             open_browser: Whether to automatically open the browser for the
                 OAuth login flow.
+            auth_method: Login method to use: "browser" or "device_code".
             **llm_kwargs: Additional arguments to pass to the LLM constructor.
 
         Returns:
@@ -1491,5 +1641,6 @@ class LLM(BaseModel, RetryMixin, NonNativeToolCallingMixin):
             model=model,
             force_login=force_login,
             open_browser=open_browser,
+            auth_method=auth_method,
             **llm_kwargs,
         )
