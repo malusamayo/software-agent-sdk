@@ -465,7 +465,7 @@ class AgentBase(DiscriminatedUnionMixin, ABC):
 
             # Submit MCP tools creation if configured
             if self.mcp_config:
-                future = executor.submit(create_mcp_tools, self.mcp_config, 60)
+                future = executor.submit(create_mcp_tools, self.mcp_config, 180)
                 futures.append(future)
 
             # Collect results as they complete
